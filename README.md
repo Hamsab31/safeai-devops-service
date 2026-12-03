@@ -12,7 +12,7 @@
 
 ---
 
-Pulse is a small, production-minded service for a DevOps and Site Reliability Engineering take-home. It keeps the moving parts visible: two HTTP endpoints, a non-root container, an automatic health probe, and a focused test suite.
+Pulse is a small, production-minded service for the SafeAI DevOps & Site Reliability Engineer take-home. It keeps the moving parts visible: two HTTP endpoints, a non-root container, an automatic health probe, and a focused test suite.
 
 ## ✨ Quick start
 
@@ -22,12 +22,14 @@ Pulse is a small, production-minded service for a DevOps and Site Reliability En
 docker compose up --build -d
 ```
 
-Open [http://localhost:5000/health](http://localhost:5000/health) or inspect service metadata at [http://localhost:5000/api/info](http://localhost:5000/api/info).
+Open [http://localhost:5001/health](http://localhost:5001/health) or inspect service metadata at [http://localhost:5001/api/info](http://localhost:5001/api/info).
+
+> **Port mapping note:** The requested host port is `5001`, with the app listening on container port `5000`. The current `compose.yaml` still maps `5000:5000`, so these `5001` URLs require the Compose port mapping to be `5001:5000`.
 
 ```sh
 docker compose ps                 # confirm the container becomes healthy
-curl -i http://localhost:5000/health
-curl -i http://localhost:5000/api/info
+curl -i http://localhost:5001/health
+curl -i http://localhost:5001/api/info
 docker compose logs -f web        # follow service logs
 docker compose down               # stop and remove the container
 ```
@@ -61,13 +63,13 @@ The service name and version come from `SERVICE_NAME` and `SERVICE_VERSION`. Com
 
 ```mermaid
 flowchart LR
-    Client[Browser or curl] -->|HTTP :5000| Compose[Docker Compose]
-    Compose --> Container[Flask app served by Gunicorn]
-    Probe[Docker health check] -->|GET /health| Container
-    Container --> Health[healthy / unhealthy]
+    Client[Browser or curl] -->|Host :5001| Published[Published port]
+    Published -->|Container :5000| App[Flask app served by Gunicorn]
+    Probe[Docker health check] -->|GET /health inside container :5000| App
+    Probe --> Status[Docker reports healthy / unhealthy]
 ```
 
-Compose builds one small Python image, publishes port `5000`, and probes `/health` every 10 seconds. A failed container is restarted by the `unless-stopped` policy. Gunicorn runs two workers, and the application process uses an unprivileged user inside the image.
+Compose builds one small Python image. The intended port mapping publishes host port `5001` to container port `5000`, where Gunicorn listens. Docker periodically checks `/health` inside the container and reports the container's health status. An unhealthy status by itself does not restart the container. The `unless-stopped` restart policy restarts it if its main process exits unexpectedly. Gunicorn runs two workers, and the application process uses an unprivileged user inside the image.
 
 ## 🧪 Tests
 
@@ -99,7 +101,7 @@ The tests use Flask's built-in test client, so they do not need Docker or an ope
 For quick local iteration, install the development requirements as above, then run Flask's development server:
 
 ```sh
-flask --app app run --host 127.0.0.1 --port 5000
+flask --app app run --host 127.0.0.1 --port 5001
 ```
 
 The development server is for local use; the container runs Gunicorn.
